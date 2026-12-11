@@ -1,0 +1,14 @@
+node_modules/
+out/
+dist/
+release/
+data/
+build/seed-data/
+coverage/
+*.sqlite
+*.sqlite-tmp
+*.db
+*.bak
+.DS_Store
+._*
+**/._*

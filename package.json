@@ -1,0 +1,97 @@
+{
+  "name": "gmail-vault-desktop",
+  "version": "1.0.0",
+  "description": "Gmail 多账号资产管理桌面客户端 (本地加密台账 + 2FA 动态码 + 批量导入导出)",
+  "main": "./out/main/index.js",
+  "author": "Gmail Vault",
+  "license": "MIT",
+  "scripts": {
+    "dev": "env -u ELECTRON_RUN_AS_NODE electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "env -u ELECTRON_RUN_AS_NODE electron-vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
+    "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
+    "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "package:mac": "node scripts/package.mjs --mac",
+    "package:win": "node scripts/package.mjs --win",
+    "package:all": "node scripts/package.mjs --mac --win",
+    "package:with-data": "node scripts/package.mjs --mac --win --with-local-data"
+  },
+  "dependencies": {
+    "sql.js": "^1.12.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.9",
+    "@types/node": "^22.13.5",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@types/sql.js": "^1.4.9",
+    "@vitejs/plugin-react": "^4.3.4",
+    "clsx": "^2.1.1",
+    "electron": "^34.2.0",
+    "electron-builder": "^25.1.8",
+    "electron-vite": "^3.0.0",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwind-merge": "^3.0.1",
+    "tailwindcss": "^4.0.9",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.7"
+  },
+  "build": {
+    "appId": "com.local.gmailvault",
+    "productName": "Gmail 邮箱管家",
+    "artifactName": "GmailVault-${version}-${os}-${arch}.${ext}",
+    "afterPack": "scripts/afterPack.cjs",
+    "asar": true,
+    "asarUnpack": [
+      "**/node_modules/sql.js/dist/sql-wasm.wasm"
+    ],
+    "directories": {
+      "buildResources": "build",
+      "output": "release"
+    },
+    "files": [
+      "out/**/*",
+      "package.json",
+      "!**/.DS_Store",
+      "!**/._*",
+      "!**/*.map",
+      "!**/node_modules/sql.js/dist/{sql-asm*,*debug*,*browser*,*inline*,*.zip,worker*}"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "win": {
+      "executableName": "GmailVault",
+      "signAndEditExecutable": false,
+      "extraFiles": [
+        {
+          "from": "build/README-Windows.txt",
+          "to": "README-Windows.txt"
+        }
+      ],
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    }
+  }
+}
