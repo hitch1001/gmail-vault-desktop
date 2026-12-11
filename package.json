@@ -1,6 +1,6 @@
 {
   "name": "gmail-vault-desktop",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Gmail 多账号资产管理桌面客户端 (本地加密台账 + 2FA 动态码 + 批量导入导出)",
   "main": "./out/main/index.js",
   "author": "Gmail Vault",
