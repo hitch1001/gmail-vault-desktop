@@ -157,6 +157,49 @@ export function Sidebar({
               </span>
             </button>
           </div>
+
+          {/* Antigravity 与家庭组快捷统计入口 */}
+          <div className="mt-2 grid grid-cols-2 gap-1.5 px-0.5">
+            <button
+              type="button"
+              onClick={() =>
+                onFilterChange({
+                  credentialFilter:
+                    filter.credentialFilter === 'agy_eligible' ? 'all' : 'agy_eligible'
+                })
+              }
+              className={`rounded-lg border px-2 py-1.5 text-left transition cursor-pointer ${
+                filter.credentialFilter === 'agy_eligible'
+                  ? 'border-violet-500 bg-violet-50 text-violet-800'
+                  : 'border-slate-200/80 bg-white/80 text-slate-700 hover:bg-white'
+              }`}
+            >
+              <div className="text-[10px] text-slate-500">Antigravity 可用</div>
+              <div className="mt-0.5 font-mono text-xs font-bold text-violet-700">
+                {stats.agyEligible} <span className="font-normal text-slate-400">/ {stats.total}</span>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                onFilterChange({
+                  credentialFilter:
+                    filter.credentialFilter === 'in_family' ? 'all' : 'in_family'
+                })
+              }
+              className={`rounded-lg border px-2 py-1.5 text-left transition cursor-pointer ${
+                filter.credentialFilter === 'in_family'
+                  ? 'border-blue-500 bg-blue-50 text-blue-800'
+                  : 'border-slate-200/80 bg-white/80 text-slate-700 hover:bg-white'
+              }`}
+            >
+              <div className="text-[10px] text-slate-500">已加入家庭组</div>
+              <div className="mt-0.5 font-mono text-xs font-bold text-blue-700">
+                {stats.inFamily} <span className="font-normal text-slate-400">/ {stats.total}</span>
+              </div>
+            </button>
+          </div>
         </div>
 
         {/* 按状态快捷过滤 */}

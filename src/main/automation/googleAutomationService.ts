@@ -7,7 +7,10 @@ import type {
   AutomationProgressEvent,
   AutomationStepStage,
   FamilyAutomationRequest,
-  FamilyAutomationResult
+  FamilyAutomationResult,
+  HealthCheckAccountOutcome,
+  HealthCheckBatchResult,
+  HealthCheckRequest
 } from '@shared/types/automation'
 import {
   buildAccountProfileDir,
@@ -20,6 +23,7 @@ import {
   ensureGoogleLoggedIn,
   inviteGoogleFamilyMembers
 } from './googleFlows'
+import { inspectAccountOnPage } from './accountHealthInspector'
 import { executeAccountAutomationFlow } from './workflowOrchestrator'
 
 export class GoogleAutomationService {
@@ -186,6 +190,141 @@ export class GoogleAutomationService {
           })
           if (session) {
             await session.finish(false)
+          }
+        }
+      }
+
+      return {
+        runId,
+        cancelled: abortController.signal.aborted,
+        outcomes
+      }
+    } finally {
+      this.activeAbortController = null
+    }
+  }
+
+  async runHealthCheck(
+    request: HealthCheckRequest,
+    onProgress: (event: AutomationProgressEvent) => void,
+    onAccountUpdated?: (accountId: string) => void
+  ): Promise<HealthCheckBatchResult> {
+    if (this.activeAbortController) {
+      throw new Error('当前已有正在执行的浏览器自动化或巡检任务，请等待完成或先点击停止')
+    }
+
+    if (request.accountIds.length === 0) {
+      throw new Error('没有需要检测的 Gmail 账号')
+    }
+
+    const browserInfo = detectChromiumExecutable(process.platform, process.env)
+    if (!browserInfo) {
+      throw new Error('未在本机检测到 Google Chrome 或 Microsoft Edge 浏览器')
+    }
+
+    const runId = randomUUID()
+    const abortController = new AbortController()
+    this.activeAbortController = abortController
+    const outcomes: HealthCheckAccountOutcome[] = []
+    const shouldCloseEach = request.autoCloseBrowser ?? true
+
+    try {
+      for (let idx = 0; idx < request.accountIds.length; idx++) {
+        if (abortController.signal.aborted) {
+          break
+        }
+
+        const accountId = request.accountIds[idx]
+        const detail = this.repo.getAccountDetail(accountId)
+        const profileDir = buildAccountProfileDir(this.profilesRootDir, detail.id, detail.email)
+
+        const emitStage = (
+          stage: AutomationStepStage,
+          level: AutomationLogLevel,
+          message: string
+        ) => {
+          onProgress({
+            runId,
+            accountId: detail.id,
+            accountEmail: detail.email,
+            stage,
+            level,
+            message: `[${idx + 1}/${request.accountIds.length}] ${message}`,
+            timestamp: new Date().toISOString()
+          })
+        }
+
+        emitStage('launch_browser', 'info', `正在启动 ${browserInfo.browserName} 巡检会话...`)
+
+        let session: Awaited<ReturnType<typeof openAccountBrowserSession>> | null = null
+        try {
+          session = await openAccountBrowserSession({
+            executablePath: browserInfo.executablePath,
+            profileDir,
+            proxyServer: request.proxyServer,
+            headless: request.headless
+          })
+
+          const patch = await inspectAccountOnPage(
+            session.page,
+            {
+              id: detail.id,
+              email: detail.email,
+              password: detail.password,
+              totpSecret: detail.totpSecret,
+              recoveryEmail: detail.recoveryEmail
+            },
+            emitStage,
+            abortController.signal
+          )
+
+          this.repo.updateAccountHealth(detail.id, patch)
+          onAccountUpdated?.(detail.id)
+
+          outcomes.push({
+            accountId: detail.id,
+            email: detail.email,
+            loginStatus: patch.loginStatus,
+            antigravityStatus: patch.antigravityStatus,
+            antigravityDetail: patch.antigravityDetail,
+            familyStatus: patch.familyStatus,
+            familyMemberCount: patch.familyMemberCount,
+            familyInvitedCount: patch.familyInvitedCount,
+            familyDetail: patch.familyDetail,
+            errorMessage: patch.lastError ?? undefined
+          })
+
+          await session.finish(shouldCloseEach)
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err)
+          if (!abortController.signal.aborted) {
+            this.repo.updateAccountHealth(detail.id, {
+              loginStatus: 'error',
+              antigravityStatus: 'unknown',
+              antigravityDetail: '',
+              familyStatus: 'unknown',
+              familyMemberCount: 0,
+              familyInvitedCount: 0,
+              familyDetail: '',
+              lastError: msg
+            })
+            onAccountUpdated?.(detail.id)
+          }
+          emitStage('done', abortController.signal.aborted ? 'warning' : 'error', msg)
+          outcomes.push({
+            accountId: detail.id,
+            email: detail.email,
+            loginStatus: 'error',
+            antigravityStatus: 'unknown',
+            antigravityDetail: '',
+            familyStatus: 'unknown',
+            familyMemberCount: 0,
+            familyInvitedCount: 0,
+            familyDetail: '',
+            errorMessage: msg
+          })
+          if (session) {
+            await session.finish(shouldCloseEach)
           }
         }
       }

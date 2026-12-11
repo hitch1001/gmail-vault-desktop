@@ -190,7 +190,8 @@ async function tryReconnectExistingProfile(profileDir: string): Promise<Browser 
 function spawnDetachedChromeAndGetWs(
   executablePath: string,
   profileDir: string,
-  proxyServer?: string
+  proxyServer?: string,
+  headless?: boolean
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     mkdirSync(profileDir, { recursive: true })
@@ -204,6 +205,9 @@ function spawnDetachedChromeAndGetWs(
       '--window-size=1280,860',
       '--lang=zh-CN'
     ]
+    if (headless) {
+      args.unshift('--headless=new')
+    }
     if (proxyServer?.trim()) {
       args.push(`--proxy-server=${proxyServer.trim()}`)
     }
@@ -264,6 +268,7 @@ export async function openAccountBrowserSession(options: {
   executablePath: string
   profileDir: string
   proxyServer?: string
+  headless?: boolean
 }): Promise<BrowserSessionHandle> {
   let browser = await tryReconnectExistingProfile(options.profileDir)
   let reusedExisting = false
@@ -274,7 +279,8 @@ export async function openAccountBrowserSession(options: {
     const wsEndpoint = await spawnDetachedChromeAndGetWs(
       options.executablePath,
       options.profileDir,
-      options.proxyServer
+      options.proxyServer,
+      options.headless
     )
     browser = await puppeteer.connect({
       browserWSEndpoint: wsEndpoint,

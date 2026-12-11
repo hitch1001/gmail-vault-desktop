@@ -3,6 +3,7 @@ import type { AutomationProgressListener, VaultBridgeApi } from '@shared/types/i
 export type RendererVaultApi = VaultBridgeApi & {
   onAutoLocked: (cb: () => void) => () => void
   onAutomationProgress: (cb: AutomationProgressListener) => () => void
+  onAccountHealthUpdated: (cb: (accountId: string) => void) => () => void
 }
 
 declare global {

@@ -51,6 +51,13 @@ CREATE TABLE IF NOT EXISTS accounts (
   group_id TEXT REFERENCES groups(id) ON DELETE SET NULL,
   status TEXT NOT NULL DEFAULT 'active',
   notes TEXT NOT NULL DEFAULT '',
+  login_status TEXT NOT NULL DEFAULT 'unknown',
+  antigravity_status TEXT NOT NULL DEFAULT 'unknown',
+  antigravity_detail TEXT NOT NULL DEFAULT '',
+  family_status TEXT NOT NULL DEFAULT 'unknown',
+  family_member_count INTEGER NOT NULL DEFAULT 0,
+  family_invited_count INTEGER NOT NULL DEFAULT 0,
+  family_detail TEXT NOT NULL DEFAULT '',
   last_checked_at TEXT,
   last_error TEXT,
   created_at TEXT NOT NULL,
@@ -125,7 +132,35 @@ export class VaultDatabase {
         }
         this.run('INSERT OR REPLACE INTO vault_meta (key, value) VALUES (?, ?)', [
           'schema_version',
-          '1'
+          '2'
+        ])
+      })
+      return
+    }
+
+    // 兼容已有的 v1 数据库平滑无损升级到 v2（保留全部原有账号与密文）
+    if (Number(versionRow.value) < 2) {
+      const existingCols = new Set(
+        this.queryAll<{ name: string }>('PRAGMA table_info(accounts)').map((c) => c.name)
+      )
+      const v2Columns: Array<[string, string]> = [
+        ['login_status', "TEXT NOT NULL DEFAULT 'unknown'"],
+        ['antigravity_status', "TEXT NOT NULL DEFAULT 'unknown'"],
+        ['antigravity_detail', "TEXT NOT NULL DEFAULT ''"],
+        ['family_status', "TEXT NOT NULL DEFAULT 'unknown'"],
+        ['family_member_count', 'INTEGER NOT NULL DEFAULT 0'],
+        ['family_invited_count', 'INTEGER NOT NULL DEFAULT 0'],
+        ['family_detail', "TEXT NOT NULL DEFAULT ''"]
+      ]
+      this.transaction(() => {
+        for (const [colName, colDef] of v2Columns) {
+          if (!existingCols.has(colName)) {
+            this.exec(`ALTER TABLE accounts ADD COLUMN ${colName} ${colDef};`)
+          }
+        }
+        this.run('INSERT OR REPLACE INTO vault_meta (key, value) VALUES (?, ?)', [
+          'schema_version',
+          '2'
         ])
       })
     }

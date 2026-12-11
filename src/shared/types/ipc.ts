@@ -22,7 +22,9 @@ import type {
 import type {
   AutomationProgressEvent,
   FamilyAutomationRequest,
-  FamilyAutomationResult
+  FamilyAutomationResult,
+  HealthCheckBatchResult,
+  HealthCheckRequest
 } from './automation'
 
 export interface VaultBridgeApi {
@@ -73,9 +75,10 @@ export interface VaultBridgeApi {
   executeImportFromFile(filePath: string, options: ImportExecuteOptions): Promise<ImportExecuteResult>
   exportAccountsToFile(options: ExportOptions): Promise<{ saved: boolean; filePath?: string; count?: number }>
 
-  // 浏览器一键登录与家庭组自动化
+  // 浏览器一键登录、家庭组自动化与账号巡检
   detectLocalBrowser(): Promise<{ found: boolean; executablePath?: string; browserName?: string }>
   startAutomation(request: FamilyAutomationRequest): Promise<FamilyAutomationResult>
+  startHealthCheck(request: HealthCheckRequest): Promise<HealthCheckBatchResult>
   cancelAutomation(): Promise<void>
 }
 

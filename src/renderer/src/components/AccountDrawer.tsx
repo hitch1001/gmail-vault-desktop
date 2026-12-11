@@ -12,6 +12,7 @@ import {
   X
 } from 'lucide-react'
 import type {
+  AccountDetail,
   AccountStatus,
   AccountUpsertInput,
   AuthProtocol,
@@ -80,6 +81,17 @@ export function AccountDrawer({
 
   const [inlineTagName, setInlineTagName] = useState('')
   const [quickPasteInput, setQuickPasteInput] = useState('')
+  const [loadedHealthSnapshot, setLoadedHealthSnapshot] = useState<Pick<
+    AccountDetail,
+    | 'loginStatus'
+    | 'antigravityStatus'
+    | 'antigravityDetail'
+    | 'familyStatus'
+    | 'familyMemberCount'
+    | 'familyDetail'
+    | 'lastCheckedAt'
+    | 'lastError'
+  > | null>(null)
 
   const applyParsedItem = (parsed: ParsedAccountItem) => {
     setEmail(parsed.email)
@@ -107,6 +119,7 @@ export function AccountDrawer({
     setQuickPasteInput('')
 
     if (!editingAccountId) {
+      setLoadedHealthSnapshot(null)
       setEmail(initialParsed?.email ?? '')
       setPassword(initialParsed?.password ?? '')
       setRecoveryEmail(initialParsed?.recoveryEmail ?? '')
@@ -152,6 +165,16 @@ export function AccountDrawer({
         setOauthClientSecret(detail.oauthClientSecret)
         setOauthRefreshToken(detail.oauthRefreshToken)
         setImapAppPassword(detail.imapAppPassword)
+        setLoadedHealthSnapshot({
+          loginStatus: detail.loginStatus,
+          antigravityStatus: detail.antigravityStatus,
+          antigravityDetail: detail.antigravityDetail,
+          familyStatus: detail.familyStatus,
+          familyMemberCount: detail.familyMemberCount,
+          familyDetail: detail.familyDetail,
+          lastCheckedAt: detail.lastCheckedAt,
+          lastError: detail.lastError
+        })
       })
       .catch((err) => setError(extractErrorMessage(err)))
       .finally(() => setLoading(false))
@@ -310,6 +333,67 @@ export function AccountDrawer({
                 <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
                   {error}
                 </div>
+              )}
+
+              {/* 编辑态展示最近一次 Google 账号巡检状态详情卡片 */}
+              {editingAccountId && loadedHealthSnapshot && (
+                <section className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/90 p-3.5">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-slate-800">
+                      Google 账号信息巡检报告
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      {loadedHealthSnapshot.lastCheckedAt
+                        ? `检测于 ${new Date(loadedHealthSnapshot.lastCheckedAt).toLocaleString('zh-CN')}`
+                        : '尚未执行主动检测'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 pt-0.5">
+                    <div className="rounded-lg border border-slate-200/80 bg-white p-2.5">
+                      <div className="text-[10px] text-slate-400">正常登录状态</div>
+                      <div className="mt-0.5 font-semibold text-slate-800">
+                        {loadedHealthSnapshot.loginStatus === 'ok'
+                          ? '可正常登录'
+                          : loadedHealthSnapshot.loginStatus === 'wrong_password'
+                            ? '密码错误'
+                            : loadedHealthSnapshot.loginStatus === 'risk_challenge'
+                              ? '触发验证/风控'
+                              : loadedHealthSnapshot.loginStatus === 'disabled'
+                                ? '账号已封禁停用'
+                                : loadedHealthSnapshot.loginStatus === 'error'
+                                  ? '检测异常'
+                                  : '未检测'}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-200/80 bg-white p-2.5">
+                      <div className="text-[10px] text-slate-400">Antigravity 可用性</div>
+                      <div className="mt-0.5 font-semibold text-slate-800">
+                        {loadedHealthSnapshot.antigravityStatus === 'eligible'
+                          ? loadedHealthSnapshot.antigravityDetail || '可用'
+                          : loadedHealthSnapshot.antigravityStatus === 'ineligible'
+                            ? loadedHealthSnapshot.antigravityDetail || '不可用'
+                            : '未检测'}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-slate-200/80 bg-white p-2.5">
+                      <div className="text-[10px] text-slate-400">家庭组与成员人数</div>
+                      <div className="mt-0.5 font-semibold text-slate-800">
+                        {loadedHealthSnapshot.familyStatus === 'manager' ||
+                        loadedHealthSnapshot.familyStatus === 'member'
+                          ? loadedHealthSnapshot.familyDetail ||
+                            `${loadedHealthSnapshot.familyMemberCount}/6人`
+                          : loadedHealthSnapshot.familyStatus === 'none'
+                            ? '未加入 (0人)'
+                            : '未检测'}
+                      </div>
+                    </div>
+                  </div>
+                  {loadedHealthSnapshot.lastError && (
+                    <div className="text-[11px] text-rose-600">
+                      异常详情：{loadedHealthSnapshot.lastError}
+                    </div>
+                  )}
+                </section>
               )}
 
               {/* 智能粘贴自动识别卡片 */}

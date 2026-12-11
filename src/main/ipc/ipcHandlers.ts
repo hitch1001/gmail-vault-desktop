@@ -8,7 +8,7 @@ import type { ImportExportService } from '@main/services/importExportService'
 import { generateBatchTotp, generateTotp } from '@main/services/totpService'
 import { parseCopiedAccountText } from '@main/services/accountParser'
 import type { GoogleAutomationService } from '@main/automation/googleAutomationService'
-import type { FamilyAutomationRequest } from '@shared/types/automation'
+import type { FamilyAutomationRequest, HealthCheckRequest } from '@shared/types/automation'
 import type {
   AccountFilter,
   AccountUpsertInput,
@@ -418,6 +418,28 @@ export class VaultIpcController {
           }
         }
       })
+    })
+
+    ipcMain.handle('automation:startHealthCheck', async (_e, request: HealthCheckRequest) => {
+      touchActivity()
+      return this.automation.runHealthCheck(
+        request,
+        (progressEvent) => {
+          touchActivity()
+          for (const win of BrowserWindow.getAllWindows()) {
+            if (!win.isDestroyed()) {
+              win.webContents.send('automation:progress', progressEvent)
+            }
+          }
+        },
+        (updatedAccountId) => {
+          for (const win of BrowserWindow.getAllWindows()) {
+            if (!win.isDestroyed()) {
+              win.webContents.send('accounts:healthUpdated', updatedAccountId)
+            }
+          }
+        }
+      )
     })
 
     ipcMain.handle('automation:cancel', () => {

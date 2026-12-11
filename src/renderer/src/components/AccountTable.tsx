@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import {
+  Activity,
   ClipboardPaste,
   Copy,
   Download,
@@ -54,7 +55,10 @@ interface AccountTableProps {
   onOpenEdit: (accountId: string) => void
   onQuickLogin: (account: AccountListItem) => Promise<void>
   onOpenFamilyInvite: (accounts: AccountListItem[]) => void
+  onQuickCheckOne: (account: AccountListItem) => Promise<void>
+  onOpenBatchHealthCheck: (preselected: AccountListItem[] | null) => void
   quickLoggingInId: string | null
+  quickCheckingId: string | null
   onOpenImport: () => void
   onOpenExport: () => void
   onBatchAction: (action: BatchAccountAction) => Promise<void>
@@ -82,7 +86,10 @@ export function AccountTable({
   onOpenEdit,
   onQuickLogin,
   onOpenFamilyInvite,
+  onQuickCheckOne,
+  onOpenBatchHealthCheck,
   quickLoggingInId,
+  quickCheckingId,
   onOpenImport,
   onOpenExport,
   onBatchAction
@@ -141,7 +148,12 @@ export function AccountTable({
             }
             className="rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-blue-500 cursor-pointer"
           >
-            <option value="all">全部凭证状态</option>
+            <option value="all">全部凭证与业务状态</option>
+            <option value="agy_eligible">Antigravity 可用</option>
+            <option value="agy_ineligible">Antigravity 受限/不可用</option>
+            <option value="in_family">已加入/已建家庭组</option>
+            <option value="no_family">未加入家庭组</option>
+            <option value="unchecked">尚未主动检测的账号</option>
             <option value="has_totp">已配置 2FA 密钥</option>
             <option value="missing_totp">未配置 2FA 密钥</option>
             <option value="has_oauth2">已保存 OAuth2 Token</option>
@@ -154,6 +166,16 @@ export function AccountTable({
         </div>
 
         <div className="app-no-drag flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onOpenBatchHealthCheck(null)}
+            title="一键主动检测账号正常登录、Antigravity 可用资格及家庭组成员数"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50/80 px-3 py-1.5 text-xs font-medium text-emerald-700 shadow-2xs transition hover:bg-emerald-100 cursor-pointer"
+          >
+            <Activity className="h-3.5 w-3.5 text-emerald-600" />
+            一键检测账号
+          </button>
+
           <button
             type="button"
             onClick={onSmartClipboardPaste}
@@ -350,6 +372,18 @@ export function AccountTable({
               type="button"
               onClick={() => {
                 const chosen = accounts.filter((a) => selectedIds.has(a.id))
+                if (chosen.length > 0) onOpenBatchHealthCheck(chosen)
+              }}
+              className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 font-medium text-white hover:bg-emerald-500 cursor-pointer"
+            >
+              <Activity className="h-3 w-3" />
+              批量检测选中
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const chosen = accounts.filter((a) => selectedIds.has(a.id))
                 if (chosen.length > 0) onOpenFamilyInvite(chosen)
               }}
               className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 font-medium text-white hover:bg-blue-500 cursor-pointer"
@@ -433,13 +467,18 @@ export function AccountTable({
                     className="h-3.5 w-3.5 rounded border-slate-300 text-blue-600 cursor-pointer"
                   />
                 </th>
-                <th className="py-2.5 px-3">Gmail 邮箱 / 辅助邮箱</th>
-                <th className="py-2.5 px-3">密码与连接凭证</th>
-                <th className="py-2.5 px-3">2FA 动态验证码</th>
-                <th className="py-2.5 px-3">分组与标签</th>
-                <th className="py-2.5 px-3 whitespace-nowrap">状态</th>
-                <th className="py-2.5 px-3 whitespace-nowrap">备注</th>
-                <th className="w-52 py-2.5 pl-3 pr-5 text-right whitespace-nowrap">快捷操作</th>
+                <th className="py-2.5 px-2.5 whitespace-nowrap">Gmail 邮箱 / 辅助邮箱</th>
+                <th className="py-2.5 px-2.5 whitespace-nowrap">密码与凭证</th>
+                <th className="py-2.5 px-2.5 whitespace-nowrap">2FA 动态码</th>
+                <th className="py-2.5 px-2.5 whitespace-nowrap">
+                  账号信息 (登录 / AGY / 家庭组)
+                </th>
+                <th className="py-2.5 px-2.5 whitespace-nowrap">分组与标签</th>
+                <th className="py-2.5 px-2.5 whitespace-nowrap">状态</th>
+                <th className="py-2.5 px-2.5 whitespace-nowrap">备注</th>
+                <th className="sticky right-0 z-20 bg-slate-50/95 py-2.5 pl-3 pr-5 text-right whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.06)]">
+                  快捷操作
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -541,6 +580,79 @@ export function AccountTable({
                       )}
                     </td>
 
+                    {/* 功能 2：Google 账号三项核心巡检信息直观展示 */}
+                    <td
+                      className="py-3 px-3 align-middle"
+                      title={
+                        acc.lastCheckedAt
+                          ? `上次检测: ${new Date(acc.lastCheckedAt).toLocaleString('zh-CN')}${
+                              acc.lastError ? `\n异常信息: ${acc.lastError}` : ''
+                            }`
+                          : '尚未执行主动检测，点击右侧「检测」或顶部「一键检测账号」获取最新状态'
+                      }
+                    >
+                      <div className="flex flex-wrap items-center gap-1">
+                        {/* 1. 是否能正常登录 */}
+                        {acc.loginStatus === 'ok' ? (
+                          <span className="whitespace-nowrap rounded-md bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">
+                            登录正常
+                          </span>
+                        ) : acc.loginStatus === 'wrong_password' ? (
+                          <span className="whitespace-nowrap rounded-md bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-700 ring-1 ring-inset ring-rose-600/20">
+                            密码错误
+                          </span>
+                        ) : acc.loginStatus === 'risk_challenge' ? (
+                          <span className="whitespace-nowrap rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 ring-1 ring-inset ring-amber-600/20">
+                            需验证/风控
+                          </span>
+                        ) : acc.loginStatus === 'disabled' ? (
+                          <span className="whitespace-nowrap rounded-md bg-rose-100 px-1.5 py-0.5 text-[11px] font-semibold text-rose-800 ring-1 ring-inset ring-rose-600/30">
+                            已封禁停用
+                          </span>
+                        ) : acc.loginStatus === 'error' ? (
+                          <span className="whitespace-nowrap rounded-md bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-600 ring-1 ring-inset ring-rose-500/20">
+                            检测失败
+                          </span>
+                        ) : (
+                          <span className="whitespace-nowrap rounded-md border border-dashed border-slate-200 px-1.5 py-0.5 text-[10px] text-slate-400">
+                            登录未测
+                          </span>
+                        )}
+
+                        {/* 2. 是否能使用 Antigravity */}
+                        {acc.antigravityStatus === 'eligible' ? (
+                          <span className="whitespace-nowrap rounded-md bg-violet-50 px-1.5 py-0.5 text-[11px] font-medium text-violet-700 ring-1 ring-inset ring-violet-600/20">
+                            AGY: {acc.antigravityDetail || '可用'}
+                          </span>
+                        ) : acc.antigravityStatus === 'ineligible' ? (
+                          <span className="whitespace-nowrap rounded-md bg-rose-50 px-1.5 py-0.5 text-[11px] font-medium text-rose-700 ring-1 ring-inset ring-rose-600/20">
+                            AGY: {acc.antigravityDetail || '不可用'}
+                          </span>
+                        ) : (
+                          <span className="whitespace-nowrap rounded-md border border-dashed border-slate-200 px-1.5 py-0.5 text-[10px] text-slate-400">
+                            AGY未测
+                          </span>
+                        )}
+
+                        {/* 3. 是否加入家庭组及家庭组成员人数 */}
+                        {acc.familyStatus === 'manager' || acc.familyStatus === 'member' ? (
+                          <span className="whitespace-nowrap rounded-md bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700 ring-1 ring-inset ring-blue-600/20">
+                            家庭组:{' '}
+                            {acc.familyDetail ||
+                              `${acc.familyStatus === 'manager' ? '管理员' : '成员'} ${acc.familyMemberCount}/6人`}
+                          </span>
+                        ) : acc.familyStatus === 'none' ? (
+                          <span className="whitespace-nowrap rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">
+                            未入家庭组 (0人)
+                          </span>
+                        ) : (
+                          <span className="whitespace-nowrap rounded-md border border-dashed border-slate-200 px-1.5 py-0.5 text-[10px] text-slate-400">
+                            家庭组未测
+                          </span>
+                        )}
+                      </div>
+                    </td>
+
                     <td className="py-3 px-3 align-middle">
                       <div className="flex flex-wrap items-center gap-1">
                         {acc.groupName && (
@@ -585,28 +697,47 @@ export function AccountTable({
                       </p>
                     </td>
 
-                    <td className="py-3 pl-3 pr-5 text-right align-middle whitespace-nowrap">
+                    <td
+                      className={`sticky right-0 py-3 pl-3 pr-5 text-right align-middle whitespace-nowrap shadow-[-6px_0_10px_-6px_rgba(0,0,0,0.06)] transition-colors ${
+                        isSelected ? 'bg-blue-50/95' : 'bg-white group-hover:bg-slate-50'
+                      }`}
+                    >
                       <div className="inline-flex items-center justify-end gap-1.5">
                         <button
                           type="button"
-                          disabled={quickLoggingInId !== null}
+                          disabled={quickCheckingId !== null || quickLoggingInId !== null}
+                          onClick={() => onQuickCheckOne(acc)}
+                          title="主动检测该账号：登录状态 + Antigravity 可用性 + 家庭组成员人数"
+                          className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-violet-200 bg-violet-50/70 px-2 py-1 text-xs font-medium text-violet-700 hover:bg-violet-100 disabled:opacity-50 cursor-pointer"
+                        >
+                          {quickCheckingId === acc.id ? (
+                            <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+                          ) : (
+                            <Activity className="h-3 w-3 shrink-0" />
+                          )}
+                          检测
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={quickLoggingInId !== null || quickCheckingId !== null}
                           onClick={() => onQuickLogin(acc)}
                           title="打开独立浏览器并自动填密码 + 2FA 登录此账号"
-                          className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
+                          className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50/80 px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
                         >
                           {quickLoggingInId === acc.id ? (
                             <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
                           ) : (
                             <LogIn className="h-3 w-3 shrink-0" />
                           )}
-                          一键登录
+                          登录
                         </button>
 
                         <button
                           type="button"
                           onClick={() => onOpenFamilyInvite([acc])}
                           title="自动登录 → 关闭支付资料 → 发送家庭组邀请"
-                          className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-blue-200 bg-blue-50/80 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100 cursor-pointer"
+                          className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-blue-200 bg-blue-50/80 px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100 cursor-pointer"
                         >
                           <Users className="h-3 w-3 shrink-0" />
                           家庭组
@@ -615,7 +746,7 @@ export function AccountTable({
                         <button
                           type="button"
                           onClick={() => onOpenEdit(acc.id)}
-                          className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                          className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
                         >
                           <Edit3 className="h-3 w-3 shrink-0" />
                           详情

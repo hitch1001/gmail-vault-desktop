@@ -5,6 +5,7 @@ import type { AutomationProgressEvent } from '@shared/types/automation'
 const vaultApi: VaultBridgeApi & {
   onAutoLocked: (cb: () => void) => () => void
   onAutomationProgress: (cb: AutomationProgressListener) => () => void
+  onAccountHealthUpdated: (cb: (accountId: string) => void) => () => void
 } = {
   platform: process.platform,
   getVaultStatus: () => ipcRenderer.invoke('vault:getStatus'),
@@ -55,6 +56,7 @@ const vaultApi: VaultBridgeApi & {
 
   detectLocalBrowser: () => ipcRenderer.invoke('automation:detectBrowser'),
   startAutomation: (request) => ipcRenderer.invoke('automation:start', request),
+  startHealthCheck: (request) => ipcRenderer.invoke('automation:startHealthCheck', request),
   cancelAutomation: () => ipcRenderer.invoke('automation:cancel'),
 
   onAutoLocked: (cb: () => void) => {
@@ -70,6 +72,14 @@ const vaultApi: VaultBridgeApi & {
     ipcRenderer.on('automation:progress', handler)
     return () => {
       ipcRenderer.removeListener('automation:progress', handler)
+    }
+  },
+
+  onAccountHealthUpdated: (cb: (accountId: string) => void) => {
+    const handler = (_e: unknown, accountId: string) => cb(accountId)
+    ipcRenderer.on('accounts:healthUpdated', handler)
+    return () => {
+      ipcRenderer.removeListener('accounts:healthUpdated', handler)
     }
   }
 }

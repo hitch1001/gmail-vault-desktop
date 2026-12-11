@@ -21,6 +21,7 @@ import { ImportModal } from './components/ImportModal'
 import { ExportModal } from './components/ExportModal'
 import { SecuritySettingsModal } from './components/SecuritySettingsModal'
 import { AutomationModal } from './components/AutomationModal'
+import { HealthCheckModal } from './components/HealthCheckModal'
 import type { AutomationMode } from '@shared/types/automation'
 
 const EMPTY_STATS: AccountStats = {
@@ -29,7 +30,10 @@ const EMPTY_STATS: AccountStats = {
   withTotp: 0,
   withOauth: 0,
   withImap: 0,
-  ungrouped: 0
+  ungrouped: 0,
+  checkedCount: 0,
+  agyEligible: 0,
+  inFamily: 0
 }
 
 export function App() {
@@ -65,6 +69,9 @@ export function App() {
   const [automationMode, setAutomationMode] = useState<AutomationMode>('family_invite')
   const [automationAccounts, setAutomationAccounts] = useState<AccountListItem[]>([])
   const [quickLoggingInId, setQuickLoggingInId] = useState<string | null>(null)
+  const [healthModalOpen, setHealthModalOpen] = useState(false)
+  const [healthPreselected, setHealthPreselected] = useState<AccountListItem[] | null>(null)
+  const [quickCheckingId, setQuickCheckingId] = useState<string | null>(null)
 
   // 剪贴板自动识别状态
   const [detectedClipboard, setDetectedClipboard] = useState<ClipboardParseResult | null>(null)
@@ -119,14 +126,21 @@ export function App() {
       }
     })
 
-    const unsubscribe = window.vaultApi.onAutoLocked(() => {
+    const unsubscribeLock = window.vaultApi.onAutoLocked(() => {
       window.vaultApi.getVaultStatus().then(setVaultStatus)
       setAccounts([])
       setTotpMap({})
       notify('因长时间未操作，保险库已自动锁定')
     })
 
-    return unsubscribe
+    const unsubscribeHealth = window.vaultApi.onAccountHealthUpdated(() => {
+      reloadWorkspaceData()
+    })
+
+    return () => {
+      unsubscribeLock()
+      unsubscribeHealth()
+    }
   }, [notify, reloadWorkspaceData])
 
   // 自动检测剪贴板中的复制账号串（解锁后及每次切回桌面窗口时自动扫描）
@@ -162,7 +176,16 @@ export function App() {
   useEffect(() => {
     if (!vaultStatus?.unlocked) return
     const onGlobalPaste = async (e: ClipboardEvent) => {
-      if (drawerOpen || importOpen || exportOpen || securityOpen || automationOpen) return
+      if (
+        drawerOpen ||
+        importOpen ||
+        exportOpen ||
+        securityOpen ||
+        automationOpen ||
+        healthModalOpen
+      ) {
+        return
+      }
       const active = document.activeElement
       if (
         active &&
@@ -201,6 +224,7 @@ export function App() {
     exportOpen,
     securityOpen,
     automationOpen,
+    healthModalOpen,
     notify
   ])
 
@@ -393,6 +417,33 @@ export function App() {
     }
   }
 
+  const handleQuickCheckOne = async (acc: AccountListItem) => {
+    setQuickCheckingId(acc.id)
+    notify(`正在主动巡检 ${acc.email} (登录 / Antigravity / 家庭组)...`)
+    try {
+      const savedProxy = localStorage.getItem('gmail_vault_proxy') ?? ''
+      const res = await window.vaultApi.startHealthCheck({
+        accountIds: [acc.id],
+        proxyServer: savedProxy.trim() || undefined,
+        headless: false,
+        autoCloseBrowser: true
+      })
+      await reloadWorkspaceData()
+      const o = res.outcomes[0]
+      if (o?.loginStatus === 'ok') {
+        notify(
+          `${acc.email} 检测通过 | AGY: ${o.antigravityDetail} | 家庭组: ${o.familyDetail}`
+        )
+      } else {
+        notify(`${acc.email} 检测未通过：${o?.errorMessage || o?.loginStatus}`)
+      }
+    } catch (err) {
+      notify(extractErrorMessage(err))
+    } finally {
+      setQuickCheckingId(null)
+    }
+  }
+
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-white">
       <Sidebar
@@ -488,7 +539,13 @@ export function App() {
           setAutomationMode('family_invite')
           setAutomationOpen(true)
         }}
+        onQuickCheckOne={handleQuickCheckOne}
+        onOpenBatchHealthCheck={(preselected) => {
+          setHealthPreselected(preselected)
+          setHealthModalOpen(true)
+        }}
         quickLoggingInId={quickLoggingInId}
+        quickCheckingId={quickCheckingId}
         onOpenImport={() => {
           setInitialImportText('')
           setImportOpen(true)
@@ -571,6 +628,15 @@ export function App() {
         initialMode={automationMode}
         targetAccounts={automationAccounts}
         onClose={() => setAutomationOpen(false)}
+        notify={notify}
+      />
+
+      <HealthCheckModal
+        open={healthModalOpen}
+        allFilteredAccounts={accounts}
+        preselectedAccounts={healthPreselected}
+        onClose={() => setHealthModalOpen(false)}
+        onFinished={() => reloadWorkspaceData()}
         notify={notify}
       />
 

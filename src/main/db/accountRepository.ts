@@ -6,13 +6,17 @@ import { normalizeTotpInput } from '@main/services/totpService'
 import type {
   AccountDetail,
   AccountFilter,
+  AccountHealthPatch,
   AccountListItem,
   AccountStats,
   AccountStatus,
   AccountUpsertInput,
+  AntigravityCheckStatus,
   AuthProtocol,
   BatchAccountAction,
+  FamilyCheckStatus,
   GroupItem,
+  LoginCheckStatus,
   TagItem
 } from '@shared/types/account'
 
@@ -41,6 +45,13 @@ interface RawAccountRow {
   group_color: string | null
   status: string
   notes: string
+  login_status: string
+  antigravity_status: string
+  antigravity_detail: string
+  family_status: string
+  family_member_count: number
+  family_invited_count: number
+  family_detail: string
   last_checked_at: string | null
   last_error: string | null
   created_at: string
@@ -262,6 +273,21 @@ export class AccountRepository {
         case 'has_imap':
           conditions.push("a.imap_app_password_enc != ''")
           break
+        case 'agy_eligible':
+          conditions.push("a.antigravity_status = 'eligible'")
+          break
+        case 'agy_ineligible':
+          conditions.push("a.antigravity_status = 'ineligible'")
+          break
+        case 'in_family':
+          conditions.push("a.family_status IN ('manager', 'member')")
+          break
+        case 'no_family':
+          conditions.push("a.family_status = 'none'")
+          break
+        case 'unchecked':
+          conditions.push("a.login_status = 'unknown'")
+          break
       }
     }
 
@@ -301,13 +327,19 @@ export class AccountRepository {
       has_oauth: number
       has_imap: number
       is_ungrouped: number
+      is_checked: number
+      is_agy_eligible: number
+      is_in_family: number
     }>(`
       SELECT
         status,
         CASE WHEN totp_secret_enc != '' THEN 1 ELSE 0 END AS has_totp,
         CASE WHEN oauth_refresh_token_enc != '' THEN 1 ELSE 0 END AS has_oauth,
         CASE WHEN imap_app_password_enc != '' THEN 1 ELSE 0 END AS has_imap,
-        CASE WHEN group_id IS NULL THEN 1 ELSE 0 END AS is_ungrouped
+        CASE WHEN group_id IS NULL THEN 1 ELSE 0 END AS is_ungrouped,
+        CASE WHEN login_status != 'unknown' THEN 1 ELSE 0 END AS is_checked,
+        CASE WHEN antigravity_status = 'eligible' THEN 1 ELSE 0 END AS is_agy_eligible,
+        CASE WHEN family_status IN ('manager', 'member') THEN 1 ELSE 0 END AS is_in_family
       FROM accounts
     `)
 
@@ -323,6 +355,9 @@ export class AccountRepository {
     let withOauth = 0
     let withImap = 0
     let ungrouped = 0
+    let checkedCount = 0
+    let agyEligible = 0
+    let inFamily = 0
 
     for (const r of rows) {
       const st = VALID_STATUSES.includes(r.status as AccountStatus)
@@ -333,6 +368,9 @@ export class AccountRepository {
       if (r.has_oauth) withOauth++
       if (r.has_imap) withImap++
       if (r.is_ungrouped) ungrouped++
+      if (r.is_checked) checkedCount++
+      if (r.is_agy_eligible) agyEligible++
+      if (r.is_in_family) inFamily++
     }
 
     return {
@@ -341,8 +379,69 @@ export class AccountRepository {
       withTotp,
       withOauth,
       withImap,
-      ungrouped
+      ungrouped,
+      checkedCount,
+      agyEligible,
+      inFamily
     }
+  }
+
+  updateAccountHealth(accountId: string, patch: AccountHealthPatch): AccountListItem {
+    const existing = this.db.queryOne<RawAccountRow>('SELECT * FROM accounts WHERE id = ?', [
+      accountId
+    ])
+    if (!existing) {
+      throw new Error('待更新巡检状态的账号不存在')
+    }
+
+    let syncedStatus = existing.status
+    if (existing.status !== 'archived') {
+      if (patch.loginStatus === 'ok') {
+        syncedStatus = 'active'
+      } else if (
+        patch.loginStatus === 'risk_challenge' ||
+        patch.loginStatus === 'wrong_password'
+      ) {
+        syncedStatus = 'locked'
+      } else if (patch.loginStatus === 'disabled') {
+        syncedStatus = 'disabled'
+      }
+    }
+
+    const now = new Date().toISOString()
+    this.db.run(
+      `
+      UPDATE accounts SET
+        status = ?,
+        login_status = ?,
+        antigravity_status = ?,
+        antigravity_detail = ?,
+        family_status = ?,
+        family_member_count = ?,
+        family_invited_count = ?,
+        family_detail = ?,
+        last_checked_at = ?,
+        last_error = ?,
+        updated_at = ?
+      WHERE id = ?
+      `,
+      [
+        syncedStatus,
+        patch.loginStatus,
+        patch.antigravityStatus,
+        patch.antigravityDetail,
+        patch.familyStatus,
+        patch.familyMemberCount,
+        patch.familyInvitedCount,
+        patch.familyDetail,
+        now,
+        patch.lastError ?? null,
+        now,
+        accountId
+      ]
+    )
+
+    return this.getListItemById(accountId)
   }
 
   getAccountDetail(id: string): AccountDetail {
@@ -714,6 +813,13 @@ export class AccountRepository {
       hasOauthRefreshToken: Boolean(row.oauth_refresh_token_enc),
       hasImapAppPassword: Boolean(row.imap_app_password_enc),
       notes: row.notes,
+      loginStatus: (row.login_status as LoginCheckStatus) || 'unknown',
+      antigravityStatus: (row.antigravity_status as AntigravityCheckStatus) || 'unknown',
+      antigravityDetail: row.antigravity_detail ?? '',
+      familyStatus: (row.family_status as FamilyCheckStatus) || 'unknown',
+      familyMemberCount: Number(row.family_member_count ?? 0),
+      familyInvitedCount: Number(row.family_invited_count ?? 0),
+      familyDetail: row.family_detail ?? '',
       lastCheckedAt: row.last_checked_at,
       lastError: row.last_error,
       createdAt: row.created_at,

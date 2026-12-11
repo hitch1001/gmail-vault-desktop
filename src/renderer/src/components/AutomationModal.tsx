@@ -30,6 +30,8 @@ const STAGE_LABELS: Record<AutomationProgressEvent['stage'], string> = {
   google_login: '密码+2FA登录',
   close_payments: '关闭支付资料',
   family_invite: '家庭组邀请',
+  check_antigravity: 'AGY资格检测',
+  check_family: '家庭组检测',
   done: '任务状态'
 }
 
