@@ -1,7 +1,8 @@
-import type { VaultBridgeApi } from '@shared/types/ipc'
+import type { AutomationProgressListener, VaultBridgeApi } from '@shared/types/ipc'
 
 export type RendererVaultApi = VaultBridgeApi & {
   onAutoLocked: (cb: () => void) => () => void
+  onAutomationProgress: (cb: AutomationProgressListener) => () => void
 }
 
 declare global {

@@ -1,10 +1,14 @@
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { app, BrowserWindow, Menu, shell } from 'electron'
 import { VaultDatabase } from './db/database'
 import { resolveDbFilePath } from './db/resolveDbPath'
 import { AccountRepository } from './db/accountRepository'
 import { CryptoVault } from './services/cryptoVault'
 import { ImportExportService } from './services/importExportService'
+import {
+  GoogleAutomationService,
+  resolveProfilesRootDir
+} from './automation/googleAutomationService'
 import { VaultIpcController } from './ipc/ipcHandlers'
 
 let vaultDb: VaultDatabase | null = null
@@ -67,8 +71,18 @@ app.whenReady().then(async () => {
 
   const accountRepo = new AccountRepository(vaultDb, cryptoVault)
   const importExportSvc = new ImportExportService(vaultDb, accountRepo)
+  const automationSvc = new GoogleAutomationService(
+    accountRepo,
+    resolveProfilesRootDir(dirname(dbPath))
+  )
 
-  ipcController = new VaultIpcController(vaultDb, cryptoVault, accountRepo, importExportSvc)
+  ipcController = new VaultIpcController(
+    vaultDb,
+    cryptoVault,
+    accountRepo,
+    importExportSvc,
+    automationSvc
+  )
   ipcController.register()
 
   createMainWindow()

@@ -19,6 +19,11 @@ import type {
   ImportPreviewOptions,
   ImportPreviewResult
 } from './importExport'
+import type {
+  AutomationProgressEvent,
+  FamilyAutomationRequest,
+  FamilyAutomationResult
+} from './automation'
 
 export interface VaultBridgeApi {
   readonly platform?: string
@@ -67,4 +72,12 @@ export interface VaultBridgeApi {
   executeImportFromText(rawText: string, options: ImportExecuteOptions): Promise<ImportExecuteResult>
   executeImportFromFile(filePath: string, options: ImportExecuteOptions): Promise<ImportExecuteResult>
   exportAccountsToFile(options: ExportOptions): Promise<{ saved: boolean; filePath?: string; count?: number }>
+
+  // 浏览器一键登录与家庭组自动化
+  detectLocalBrowser(): Promise<{ found: boolean; executablePath?: string; browserName?: string }>
+  startAutomation(request: FamilyAutomationRequest): Promise<FamilyAutomationResult>
+  cancelAutomation(): Promise<void>
 }
+
+export type AutomationEventUnsubscribe = () => void
+export type AutomationProgressListener = (event: AutomationProgressEvent) => void

@@ -7,6 +7,8 @@ import type { CryptoVault } from '@main/services/cryptoVault'
 import type { ImportExportService } from '@main/services/importExportService'
 import { generateBatchTotp, generateTotp } from '@main/services/totpService'
 import { parseCopiedAccountText } from '@main/services/accountParser'
+import type { GoogleAutomationService } from '@main/automation/googleAutomationService'
+import type { FamilyAutomationRequest } from '@shared/types/automation'
 import type {
   AccountFilter,
   AccountUpsertInput,
@@ -32,7 +34,8 @@ export class VaultIpcController {
     private readonly db: VaultDatabase,
     private readonly vault: CryptoVault,
     private readonly repo: AccountRepository,
-    private readonly importExport: ImportExportService
+    private readonly importExport: ImportExportService,
+    private readonly automation: GoogleAutomationService
   ) {}
 
   register(): void {
@@ -398,9 +401,33 @@ export class VaultIpcController {
         count: exported.count
       }
     })
+
+    // 浏览器一键登录与家庭组邀请自动化
+    ipcMain.handle('automation:detectBrowser', () => {
+      touchActivity()
+      return this.automation.detectBrowser()
+    })
+
+    ipcMain.handle('automation:start', async (_e, request: FamilyAutomationRequest) => {
+      touchActivity()
+      return this.automation.run(request, (progressEvent) => {
+        touchActivity()
+        for (const win of BrowserWindow.getAllWindows()) {
+          if (!win.isDestroyed()) {
+            win.webContents.send('automation:progress', progressEvent)
+          }
+        }
+      })
+    })
+
+    ipcMain.handle('automation:cancel', () => {
+      touchActivity()
+      this.automation.cancelActiveRun()
+    })
   }
 
   dispose(): void {
+    this.automation.cancelActiveRun()
     if (this.idleCheckTimer) clearInterval(this.idleCheckTimer)
     if (this.clipboardClearTimer) clearTimeout(this.clipboardClearTimer)
   }

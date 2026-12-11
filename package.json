@@ -20,6 +20,7 @@
     "package:with-data": "node scripts/package.mjs --mac --win --with-local-data"
   },
   "dependencies": {
+    "puppeteer-core": "^24.43.1",
     "sql.js": "^1.12.0"
   },
   "devDependencies": {

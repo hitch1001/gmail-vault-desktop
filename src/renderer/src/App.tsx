@@ -20,6 +20,8 @@ import { AccountDrawer } from './components/AccountDrawer'
 import { ImportModal } from './components/ImportModal'
 import { ExportModal } from './components/ExportModal'
 import { SecuritySettingsModal } from './components/SecuritySettingsModal'
+import { AutomationModal } from './components/AutomationModal'
+import type { AutomationMode } from '@shared/types/automation'
 
 const EMPTY_STATS: AccountStats = {
   total: 0,
@@ -59,6 +61,10 @@ export function App() {
   const [initialImportText, setInitialImportText] = useState<string>('')
   const [exportOpen, setExportOpen] = useState(false)
   const [securityOpen, setSecurityOpen] = useState(false)
+  const [automationOpen, setAutomationOpen] = useState(false)
+  const [automationMode, setAutomationMode] = useState<AutomationMode>('family_invite')
+  const [automationAccounts, setAutomationAccounts] = useState<AccountListItem[]>([])
+  const [quickLoggingInId, setQuickLoggingInId] = useState<string | null>(null)
 
   // 剪贴板自动识别状态
   const [detectedClipboard, setDetectedClipboard] = useState<ClipboardParseResult | null>(null)
@@ -156,7 +162,7 @@ export function App() {
   useEffect(() => {
     if (!vaultStatus?.unlocked) return
     const onGlobalPaste = async (e: ClipboardEvent) => {
-      if (drawerOpen || importOpen || exportOpen || securityOpen) return
+      if (drawerOpen || importOpen || exportOpen || securityOpen || automationOpen) return
       const active = document.activeElement
       if (
         active &&
@@ -194,6 +200,7 @@ export function App() {
     importOpen,
     exportOpen,
     securityOpen,
+    automationOpen,
     notify
   ])
 
@@ -360,6 +367,32 @@ export function App() {
     setDetectedClipboard(null)
   }
 
+  const handleQuickLogin = async (acc: AccountListItem) => {
+    setQuickLoggingInId(acc.id)
+    notify(`正在启动独立 Chrome 并自动登录 ${acc.email}...`)
+    try {
+      const savedProxy = localStorage.getItem('gmail_vault_proxy') ?? ''
+      const res = await window.vaultApi.startAutomation({
+        accountIds: [acc.id],
+        mode: 'login_only',
+        closePaymentsProfile: false,
+        inviteeEmailsRaw: '',
+        proxyServer: savedProxy.trim() || undefined,
+        autoCloseBrowser: false
+      })
+      const outcome = res.outcomes[0]
+      if (outcome?.success) {
+        notify(`${acc.email} 一键自动登录完成！`)
+      } else if (outcome?.errorMessage) {
+        notify(`登录中断：${outcome.errorMessage}`)
+      }
+    } catch (err) {
+      notify(extractErrorMessage(err))
+    } finally {
+      setQuickLoggingInId(null)
+    }
+  }
+
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-white">
       <Sidebar
@@ -449,6 +482,13 @@ export function App() {
           setInitialDrawerParsed(null)
           setDrawerOpen(true)
         }}
+        onQuickLogin={handleQuickLogin}
+        onOpenFamilyInvite={(targets) => {
+          setAutomationAccounts(targets)
+          setAutomationMode('family_invite')
+          setAutomationOpen(true)
+        }}
+        quickLoggingInId={quickLoggingInId}
         onOpenImport={() => {
           setInitialImportText('')
           setImportOpen(true)
@@ -523,6 +563,14 @@ export function App() {
             setTotpMap({})
           }
         }}
+        notify={notify}
+      />
+
+      <AutomationModal
+        open={automationOpen}
+        initialMode={automationMode}
+        targetAccounts={automationAccounts}
+        onClose={() => setAutomationOpen(false)}
         notify={notify}
       />
 

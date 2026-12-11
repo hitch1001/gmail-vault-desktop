@@ -5,11 +5,14 @@ import {
   Download,
   Edit3,
   KeyRound,
+  Loader2,
+  LogIn,
   Plus,
   Search,
   Sparkles,
   Trash2,
   Upload,
+  Users,
   X
 } from 'lucide-react'
 import type {
@@ -49,6 +52,9 @@ interface AccountTableProps {
   onDismissDetected: () => void
   onOpenCreate: () => void
   onOpenEdit: (accountId: string) => void
+  onQuickLogin: (account: AccountListItem) => Promise<void>
+  onOpenFamilyInvite: (accounts: AccountListItem[]) => void
+  quickLoggingInId: string | null
   onOpenImport: () => void
   onOpenExport: () => void
   onBatchAction: (action: BatchAccountAction) => Promise<void>
@@ -74,6 +80,9 @@ export function AccountTable({
   onDismissDetected,
   onOpenCreate,
   onOpenEdit,
+  onQuickLogin,
+  onOpenFamilyInvite,
+  quickLoggingInId,
   onOpenImport,
   onOpenExport,
   onBatchAction
@@ -339,6 +348,18 @@ export function AccountTable({
 
             <button
               type="button"
+              onClick={() => {
+                const chosen = accounts.filter((a) => selectedIds.has(a.id))
+                if (chosen.length > 0) onOpenFamilyInvite(chosen)
+              }}
+              className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 font-medium text-white hover:bg-blue-500 cursor-pointer"
+            >
+              <Users className="h-3 w-3" />
+              批量家庭组邀请 / 登录
+            </button>
+
+            <button
+              type="button"
               onClick={onOpenExport}
               className="rounded-md border border-blue-200 bg-white px-2.5 py-1 font-medium text-blue-700 hover:bg-blue-100/50 cursor-pointer"
             >
@@ -418,7 +439,7 @@ export function AccountTable({
                 <th className="py-2.5 px-3">分组与标签</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">状态</th>
                 <th className="py-2.5 px-3 whitespace-nowrap">备注</th>
-                <th className="w-24 py-2.5 pl-3 pr-5 text-right whitespace-nowrap">操作</th>
+                <th className="w-52 py-2.5 pl-3 pr-5 text-right whitespace-nowrap">快捷操作</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -565,14 +586,41 @@ export function AccountTable({
                     </td>
 
                     <td className="py-3 pl-3 pr-5 text-right align-middle whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => onOpenEdit(acc.id)}
-                        className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
-                      >
-                        <Edit3 className="h-3 w-3 shrink-0" />
-                        详情
-                      </button>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          disabled={quickLoggingInId !== null}
+                          onClick={() => onQuickLogin(acc)}
+                          title="打开独立浏览器并自动填密码 + 2FA 登录此账号"
+                          className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
+                        >
+                          {quickLoggingInId === acc.id ? (
+                            <Loader2 className="h-3 w-3 shrink-0 animate-spin" />
+                          ) : (
+                            <LogIn className="h-3 w-3 shrink-0" />
+                          )}
+                          一键登录
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onOpenFamilyInvite([acc])}
+                          title="自动登录 → 关闭支付资料 → 发送家庭组邀请"
+                          className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-blue-200 bg-blue-50/80 px-2.5 py-1 text-xs font-medium text-blue-700 hover:bg-blue-100 cursor-pointer"
+                        >
+                          <Users className="h-3 w-3 shrink-0" />
+                          家庭组
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onOpenEdit(acc.id)}
+                          className="inline-flex whitespace-nowrap items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+                        >
+                          <Edit3 className="h-3 w-3 shrink-0" />
+                          详情
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 )

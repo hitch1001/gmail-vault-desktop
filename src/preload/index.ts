@@ -1,7 +1,11 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { VaultBridgeApi } from '@shared/types/ipc'
+import type { AutomationProgressListener, VaultBridgeApi } from '@shared/types/ipc'
+import type { AutomationProgressEvent } from '@shared/types/automation'
 
-const vaultApi: VaultBridgeApi & { onAutoLocked: (cb: () => void) => () => void } = {
+const vaultApi: VaultBridgeApi & {
+  onAutoLocked: (cb: () => void) => () => void
+  onAutomationProgress: (cb: AutomationProgressListener) => () => void
+} = {
   platform: process.platform,
   getVaultStatus: () => ipcRenderer.invoke('vault:getStatus'),
   unlockVault: (masterPassword) => ipcRenderer.invoke('vault:unlock', masterPassword),
@@ -49,11 +53,23 @@ const vaultApi: VaultBridgeApi & { onAutoLocked: (cb: () => void) => () => void 
     ipcRenderer.invoke('importExport:executeFile', filePath, options),
   exportAccountsToFile: (options) => ipcRenderer.invoke('importExport:exportToFile', options),
 
+  detectLocalBrowser: () => ipcRenderer.invoke('automation:detectBrowser'),
+  startAutomation: (request) => ipcRenderer.invoke('automation:start', request),
+  cancelAutomation: () => ipcRenderer.invoke('automation:cancel'),
+
   onAutoLocked: (cb: () => void) => {
     const handler = () => cb()
     ipcRenderer.on('vault:autoLocked', handler)
     return () => {
       ipcRenderer.removeListener('vault:autoLocked', handler)
+    }
+  },
+
+  onAutomationProgress: (cb: AutomationProgressListener) => {
+    const handler = (_e: unknown, payload: AutomationProgressEvent) => cb(payload)
+    ipcRenderer.on('automation:progress', handler)
+    return () => {
+      ipcRenderer.removeListener('automation:progress', handler)
     }
   }
 }
